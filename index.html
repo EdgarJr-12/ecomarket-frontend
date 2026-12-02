@@ -419,14 +419,41 @@
       renderCarrito();
     }
 
-    function finalizarCompra() {
+    async function finalizarCompra() {
       if (carrito.length === 0) return alert('Tu carrito está vacío.');
-      alert('¡Compra finalizada con éxito! Gracias por elegir EcoMarket.');
-      carrito = [];
-      actualizarBadge();
-      renderCarrito();
-    }
+      const inputs = document.querySelectorAll('#view-carrito input[type="text"], #view-carrito input[type="email"]');
+      const distrito = document.querySelector('#view-carrito select').value;
+      const pagoEl = document.querySelector('#view-carrito input[name="pago"]:checked');
+      const metodoPago = pagoEl ? pagoEl.parentElement.innerText.trim() : 'Tarjeta';
+      const sub = carrito.reduce((acc, el) => acc + el.precio * el.cantidad, 0);
+      const total = Number((sub + 8).toFixed(2));
 
+      try {
+        const res = await fetch('https://ecomarket-backend-g0jv.onrender.com/api/pedidos', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            cliente_nombre: inputs[0].value || 'Cliente Web',
+            cliente_direccion: inputs[1].value || 'Lima',
+            cliente_distrito: distrito,
+            cliente_correo: inputs[2].value || 'cliente@ecomarket.pe',
+            metodo_pago: metodoPago,
+            items: carrito.map(c => ({ id: c.id, nombre: c.nombre, cantidad: c.cantidad, precio: c.precio })),
+            total
+          })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Error al registrar pedido');
+        alert(`¡Pedido #${data.pedidoId} registrado en la base de datos! Gracias por elegir EcoMarket.`);
+        carrito = [];
+        actualizarBadge();
+        renderCarrito();
+        if (typeof cargarProductosDesdeAPI === 'function') cargarProductosDesdeAPI();
+      } catch (err) {
+        alert('No se pudo procesar el pedido: ' + err.message);
+      }
+    }
+        
     function filtrarDesdeInicio(cat) {
       document.querySelectorAll('.sidebar input[type="checkbox"]').forEach(cb => cb.checked = (cb.value === cat));
       aplicarFiltros();
