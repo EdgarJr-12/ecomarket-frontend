@@ -443,10 +443,34 @@
       document.getElementById('grid-catalogo').innerHTML = filtrados.map(tarjetaHTML).join('');
     }
 
-    // Inicialización
-    document.getElementById('grid-destacados').innerHTML = productos.slice(0, 3).map(tarjetaHTML).join('');
-    document.getElementById('grid-catalogo').innerHTML = productos.map(tarjetaHTML).join('');
-    actualizarBadge();
+    // Inicialización conectada al Backend en Render
+    const API_URL = 'https://ecomarket-backend-g0jv.onrender.com/api/productos';
+    
+    async function cargarProductosDesdeAPI() {
+      try {
+        const respuesta = await fetch(API_URL);
+        if (!respuesta.ok) throw new Error('Error HTTP: ' + respuesta.status);
+        const datosAPI = await respuesta.json();
+
+        // Sincroniza los productos recibidos de Render con la vista
+        datosAPI.forEach(itemAPI => {
+          const local = productos.find(p => p.id === itemAPI.id);
+          if (local) {
+            local.nombre = itemAPI.nombre;
+            local.precio = itemAPI.precio;
+            local.stock = itemAPI.stock;
+          }
+        });
+        console.log('Productos sincronizados desde Render:', datosAPI);
+      } catch (error) {
+        console.warn('No se pudo conectar con la API, usando catálogo local:', error);
+      } finally {
+        document.getElementById('grid-destacados').innerHTML = productos.slice(0, 3).map(tarjetaHTML).join('');
+        document.getElementById('grid-catalogo').innerHTML = productos.map(tarjetaHTML).join('');
+        actualizarBadge();
+      }
+    }
+    cargarProductosDesdeAPI();
   </script>
 </body>
 </html>
