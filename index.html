@@ -425,33 +425,119 @@
       const distrito = document.querySelector('#view-carrito select').value;
       const pagoEl = document.querySelector('#view-carrito input[name="pago"]:checked');
       const metodoPago = pagoEl ? pagoEl.parentElement.innerText.trim() : 'Tarjeta';
-      const sub = carrito.reduce((acc, el) => acc + el.precio * el.cantidad, 0);
-      const total = Number((sub + 8).toFixed(2));
-
+        
+      const cliente = inputs[0].value.trim() || 'Cliente Web';
+      const direccion = inputs[1].value.trim() || 'Lima';
+      const correo = inputs[2].value.trim() || 'cliente@ecomarket.pe';
+        
+      const itemsComprados = carrito.map(c => ({ id: c.id, nombre: c.nombre, cantidad: c.cantidad, precio: c.precio }));
+      const subtotal = Number(itemsComprados.reduce((acc, el) => acc + el.precio * el.cantidad, 0).toFixed(2));
+      const envio = 8.00;
+      const total = Number((subtotal + envio).toFixed(2));
+        
+      const btn = document.querySelector('#view-carrito button[onclick*="finalizarCompra"]');
+      if (btn) { btn.disabled = true; btn.innerText = 'Procesando pedido en servidor...'; }
+        
       try {
         const res = await fetch('https://ecomarket-backend-g0jv.onrender.com/api/pedidos', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            cliente_nombre: inputs[0].value || 'Cliente Web',
-            cliente_direccion: inputs[1].value || 'Lima',
+            cliente_nombre: cliente,
+            cliente_direccion: direccion,
             cliente_distrito: distrito,
-            cliente_correo: inputs[2].value || 'cliente@ecomarket.pe',
+            cliente_correo: correo,
             metodo_pago: metodoPago,
-            items: carrito.map(c => ({ id: c.id, nombre: c.nombre, cantidad: c.cantidad, precio: c.precio })),
+            items: itemsComprados,
             total
           })
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || 'Error al registrar pedido');
-        alert(`¡Pedido #${data.pedidoId} registrado en la base de datos! Gracias por elegir EcoMarket.`);
+    
+        mostrarBoleta({
+          pedidoId: data.pedidoId,
+          fecha: new Date().toLocaleString('es-PE'),
+          cliente,
+          direccion,
+          distrito,
+          correo,
+          metodoPago,
+          items: itemsComprados,
+          subtotal,
+          envio,
+          total
+        });
+    
         carrito = [];
         actualizarBadge();
         renderCarrito();
         if (typeof cargarProductosDesdeAPI === 'function') cargarProductosDesdeAPI();
       } catch (err) {
         alert('No se pudo procesar el pedido: ' + err.message);
+      } finally {
+        if (btn) { btn.disabled = false; btn.innerText = 'Finalizar compra'; }
       }
+    
+    }
+    
+    function mostrarBoleta(b) {
+      const existente = document.getElementById('modal-boleta');
+      if (existente) existente.remove();
+    
+      const filas = b.items.map(i => `
+        <tr style="border-bottom:1px solid #e5e7eb;">
+          <td style="padding:8px 0;">${i.nombre}</td>
+          <td style="padding:8px 0; text-align:center;">${i.cantidad}</td>
+          <td style="padding:8px 0; text-align:right;">S/ ${(i.precio * i.cantidad).toFixed(2)}</td>
+        </tr>
+      `).join('');
+    
+      const modal = document.createElement('div');
+      modal.id = 'modal-boleta';
+      modal.style.cssText = 'position:fixed; inset:0; background:rgba(0,0,0,0.65); display:flex; align-items:center; justify-content:center; z-index:9999; padding:16px;';
+      modal.innerHTML = `
+        <div style="background:#fff; color:#1f2937; max-width:460px; width:100%; border-radius:12px; padding:24px; box-shadow:0 20px 25px -5px rgba(0,0,0,0.2); font-family:sans-serif;">
+          <div style="text-align:center; border-bottom:2px dashed #d1d5db; padding-bottom:14px; margin-bottom:14px;">
+            <div style="font-size:20px; font-weight:700; color:#1b4332;">🌿 EcoMarket Perú</div>
+            <div style="font-size:12px; color:#6b7280;">RUC: 20601234567 • Lima, Perú</div>
+            <div style="margin-top:8px; display:inline-block; background:#d8f3dc; color:#1b4332; font-weight:700; padding:4px 12px; border-radius:999px; font-size:13px;">
+              BOLETA DE VENTA #001-${String(b.pedidoId).padStart(6, '0')}
+            </div>
+          </div>
+      
+          <div style="font-size:13px; line-height:1.6; margin-bottom:14px; color:#374151;">
+            <div><strong>Fecha:</strong> ${b.fecha}</div>
+            <div><strong>Cliente:</strong> ${b.cliente}</div>
+            <div><strong>Envío:</strong> ${b.direccion} (${b.distrito})</div>
+            <div><strong>Correo:</strong> ${b.correo}</div>
+            <div><strong>Método de pago:</strong> ${b.metodoPago}</div>
+          </div>
+      
+          <table style="width:100%; border-collapse:collapse; font-size:13px; margin-bottom:14px;">
+            <thead>
+              <tr style="border-bottom:2px solid #1b4332; color:#1b4332;">
+                <th style="text-align:left; padding-bottom:6px;">Producto</th>
+                <th style="text-align:center; padding-bottom:6px;">Cant.</th>
+                <th style="text-align:right; padding-bottom:6px;">Importe</th>
+              </tr>
+            </thead>
+            <tbody>${filas}</tbody>
+          </table>
+      
+          <div style="font-size:13px; text-align:right; line-height:1.7; border-top:1px solid #e5e7eb; padding-top:10px;">
+            <div>Subtotal: <strong>S/ ${b.subtotal.toFixed(2)}</strong></div>
+            <div>Envío: <strong>S/ ${b.envio.toFixed(2)}</strong></div>
+            <div style="font-size:17px; color:#1b4332; margin-top:4px;">Total Pagado: <strong>S/ ${b.total.toFixed(2)}</strong></div>
+          </div>
+      
+          <div style="margin-top:18px; display:flex; gap:10px;">
+            <button onclick="window.print()" style="flex:1; padding:10px; border:1px solid #1b4332; background:#fff; color:#1b4332; border-radius:8px; font-weight:600; cursor:pointer;">Imprimir / PDF</button>
+            <button onclick="document.getElementById('modal-boleta').remove()" style="flex:1; padding:10px; border:none; background:#1b4332; color:#fff; border-radius:8px; font-weight:600; cursor:pointer;">Listo</button>
+          </div>
+        </div>
+      `;
+      document.body.appendChild(modal);
     }
         
     function filtrarDesdeInicio(cat) {
